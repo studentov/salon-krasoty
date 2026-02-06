@@ -1,0 +1,508 @@
+import sys
+import mysql.connector
+from mysql.connector import Error
+from PyQt5.QtWidgets import *
+from PyQt5.QtCore import *
+from PyQt5.QtGui import *
+import hashlib
+
+
+class BeautySalonApp:
+    def __init__(self):
+        self.app = QApplication(sys.argv)
+        self.db = None
+        self.connect_db()
+        if self.db:
+            self.show_login()
+            sys.exit(self.app.exec_())
+
+    def connect_db(self):
+        try:
+            self.db = mysql.connector.connect(
+                host='localhost',
+                user='root',
+                password='root123',
+                database='beauty_salon'
+            )
+        except:
+            pass
+
+    def show_login(self):
+        self.login_window = QWidget()
+        self.login_window.setWindowTitle('Салон красоты - Авторизация')
+        self.login_window.setFixedSize(450, 300)
+
+        layout = QVBoxLayout()
+        layout.setSpacing(15)
+        layout.setContentsMargins(40, 40, 40, 40)
+
+        title = QLabel('Вход в систему')
+        title.setAlignment(Qt.AlignCenter)
+        font = title.font()
+        font.setPointSize(18)
+        font.setBold(True)
+        title.setFont(font)
+
+        self.username_input = QLineEdit()
+        self.username_input.setPlaceholderText('Логин')
+
+        self.password_input = QLineEdit()
+        self.password_input.setPlaceholderText('Пароль')
+        self.password_input.setEchoMode(QLineEdit.Password)
+
+        login_btn = QPushButton('Войти')
+        login_btn.clicked.connect(self.check_login)
+        login_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #E91E63;
+                color: white;
+                padding: 12px;
+                font-weight: bold;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #C2185B;
+            }
+        """)
+
+        test_label = QLabel('Тестовые данные:\nadmin/admin123\nguest/guest123')
+        test_label.setStyleSheet('color: #666; font-size: 11px;')
+        test_label.setAlignment(Qt.AlignCenter)
+
+        layout.addWidget(title)
+        layout.addWidget(self.username_input)
+        layout.addWidget(self.password_input)
+        layout.addWidget(login_btn)
+        layout.addWidget(test_label)
+
+        self.login_window.setLayout(layout)
+        self.login_window.show()
+
+    def check_login(self):
+        username = self.username_input.text().strip()
+        password = self.password_input.text().strip()
+
+        if not username or not password:
+            QMessageBox.warning(self.login_window, "Ошибка", "Введите логин и пароль")
+            return
+
+        password_hash = hashlib.sha256(password.encode()).hexdigest()
+
+        try:
+            cursor = self.db.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT * FROM users WHERE username = %s AND password_hash = %s",
+                (username, password_hash)
+            )
+            user = cursor.fetchone()
+            cursor.close()
+
+            if user:
+                self.login_window.close()
+                if user['role'] == 'admin':
+                    self.show_admin_panel()
+                else:
+                    self.show_guest_panel()
+            else:
+                QMessageBox.warning(self.login_window, "Ошибка", "Неверный логин или пароль")
+
+        except Error as e:
+            QMessageBox.critical(self.login_window, "Ошибка", f"Ошибка базы данных: {e}")
+
+    def show_guest_panel(self):
+        self.guest_window = QMainWindow()
+        self.guest_window.setWindowTitle('Салон красоты - Запись')
+        self.guest_window.setGeometry(100, 100, 800, 500)
+
+        central_widget = QWidget()
+        self.guest_window.setCentralWidget(central_widget)
+        layout = QVBoxLayout(central_widget)
+
+        title = QLabel('Запись на процедуру')
+        title.setAlignment(Qt.AlignCenter)
+        font = title.font()
+        font.setPointSize(14)
+        font.setBold(True)
+        title.setFont(font)
+
+        form_layout = QFormLayout()
+        form_layout.setSpacing(10)
+
+        self.client_name = QLineEdit()
+        self.client_phone = QLineEdit()
+        self.client_email = QLineEdit()
+        self.appointment_date = QDateEdit()
+        self.appointment_date.setCalendarPopup(True)
+        self.appointment_date.setDate(QDate.currentDate())
+        self.appointment_time = QTimeEdit()
+        self.appointment_time.setTime(QTime(10, 0))
+        self.notes = QTextEdit()
+        self.notes.setMaximumHeight(100)
+
+        form_layout.addRow('ФИО:', self.client_name)
+        form_layout.addRow('Телефон:', self.client_phone)
+        form_layout.addRow('Email:', self.client_email)
+        form_layout.addRow('Дата:', self.appointment_date)
+        form_layout.addRow('Время:', self.appointment_time)
+        form_layout.addRow('Комментарий:', self.notes)
+
+        service_label = QLabel('Выберите услугу:')
+        self.service_combo = QComboBox()
+        self.load_services()
+
+        master_label = QLabel('Выберите мастера:')
+        self.master_combo = QComboBox()
+        self.load_masters()
+
+        submit_btn = QPushButton('Записаться')
+        submit_btn.clicked.connect(self.create_appointment)
+        submit_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #9C27B0;
+                color: white;
+                padding: 12px;
+                font-weight: bold;
+                font-size: 14px;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #7B1FA2;
+            }
+        """)
+
+        layout.addWidget(title)
+        layout.addLayout(form_layout)
+        layout.addWidget(service_label)
+        layout.addWidget(self.service_combo)
+        layout.addWidget(master_label)
+        layout.addWidget(self.master_combo)
+        layout.addWidget(submit_btn)
+
+        self.guest_window.show()
+
+    def show_admin_panel(self):
+        self.admin_window = QMainWindow()
+        self.admin_window.setWindowTitle('Салон красоты - Администратор')
+        self.admin_window.setGeometry(100, 100, 900, 600)
+
+        central_widget = QWidget()
+        self.admin_window.setCentralWidget(central_widget)
+        layout = QVBoxLayout(central_widget)
+
+        title = QLabel('Управление записями')
+        title.setAlignment(Qt.AlignCenter)
+        font = title.font()
+        font.setPointSize(16)
+        font.setBold(True)
+        title.setFont(font)
+
+        filter_layout = QHBoxLayout()
+        filter_layout.addWidget(QLabel('Статус:'))
+
+        self.status_filter = QComboBox()
+        self.status_filter.addItem('Все', '')
+        self.status_filter.addItem('Запланирована', 'planned')
+        self.status_filter.addItem('Подтверждена', 'confirmed')
+        self.status_filter.addItem('Выполнена', 'completed')
+        self.status_filter.addItem('Отменена', 'canceled')
+        self.status_filter.currentIndexChanged.connect(self.load_appointments)
+
+        filter_layout.addWidget(self.status_filter)
+        filter_layout.addStretch()
+
+        refresh_btn = QPushButton('Обновить')
+        refresh_btn.clicked.connect(self.load_appointments)
+        filter_layout.addWidget(refresh_btn)
+
+        self.appointments_table = QTableWidget()
+        self.appointments_table.setColumnCount(8)
+        self.appointments_table.setHorizontalHeaderLabels([
+            'ID', 'Клиент', 'Мастер', 'Услуга', 'Статус',
+            'Дата и время', 'Стоимость', 'Действия'
+        ])
+        self.appointments_table.horizontalHeader().setStretchLastSection(True)
+
+        stats_btn = QPushButton('Показать статистику')
+        stats_btn.clicked.connect(self.show_stats)
+        stats_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #9C27B0;
+                color: white;
+                padding: 8px;
+                font-weight: bold;
+                border: none;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #7B1FA2;
+            }
+        """)
+
+        layout.addWidget(title)
+        layout.addLayout(filter_layout)
+        layout.addWidget(self.appointments_table)
+        layout.addWidget(stats_btn)
+
+        self.admin_window.show()
+        self.load_appointments()
+
+    def load_services(self):
+        try:
+            cursor = self.db.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM services ORDER BY service_name")
+            services = cursor.fetchall()
+            cursor.close()
+
+            self.service_combo.clear()
+            for service in services:
+                self.service_combo.addItem(
+                    f"{service['service_name']} - {service['price']} руб.",
+                    service['id_service']
+                )
+        except Error as e:
+            QMessageBox.critical(self.guest_window, "Ошибка", f"Не удалось загрузить услуги: {e}")
+
+    def load_masters(self):
+        try:
+            cursor = self.db.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM masters ORDER BY specialization, fio")
+            masters = cursor.fetchall()
+            cursor.close()
+
+            self.master_combo.clear()
+            for master in masters:
+                self.master_combo.addItem(
+                    f"{master['fio']} ({master['specialization']})",
+                    master['id_master']
+                )
+        except Error as e:
+            QMessageBox.critical(self.guest_window, "Ошибка", f"Не удалось загрузить мастеров: {e}")
+
+    def create_appointment(self):
+        client_name = self.client_name.text().strip()
+        client_phone = self.client_phone.text().strip()
+        client_email = self.client_email.text().strip()
+        appointment_date = self.appointment_date.date().toString("yyyy-MM-dd")
+        appointment_time = self.appointment_time.time().toString("HH:mm:00")
+        notes = self.notes.toPlainText().strip()
+        service_id = self.service_combo.currentData()
+        master_id = self.master_combo.currentData()
+
+        if not all([client_name, client_phone, appointment_date, appointment_time]):
+            QMessageBox.warning(self.guest_window, "Ошибка", "Заполните все обязательные поля")
+            return
+
+        if not service_id or not master_id:
+            QMessageBox.warning(self.guest_window, "Ошибка", "Выберите услугу и мастера")
+            return
+
+        try:
+            cursor = self.db.cursor(dictionary=True)
+
+            cursor.execute("SELECT price FROM services WHERE id_service = %s", (service_id,))
+            service = cursor.fetchone()
+            service_price = service['price'] if service else 0
+
+            cursor.execute(
+                "INSERT INTO clients (fio, phone, email) VALUES (%s, %s, %s)",
+                (client_name, client_phone, client_email)
+            )
+            client_id = cursor.lastrowid
+
+            cursor.execute(
+                """INSERT INTO appointments (id_client, id_master, id_service, appointment_date, 
+                   appointment_time, status, total_price, notes) 
+                   VALUES (%s, %s, %s, %s, %s, 'planned', %s, %s)""",
+                (client_id, master_id, service_id, appointment_date, appointment_time, service_price, notes)
+            )
+
+            self.db.commit()
+            cursor.close()
+
+            QMessageBox.information(self.guest_window, "Успех", "Запись успешно создана!")
+
+            self.client_name.clear()
+            self.client_phone.clear()
+            self.client_email.clear()
+            self.notes.clear()
+
+        except Error as e:
+            QMessageBox.critical(self.guest_window, "Ошибка", f"Ошибка при создании записи: {e}")
+
+    def load_appointments(self):
+        try:
+            cursor = self.db.cursor(dictionary=True)
+
+            status_filter = self.status_filter.currentData()
+            if status_filter:
+                cursor.execute("""
+                    SELECT a.*, c.fio, c.phone, m.fio as master_name, m.specialization,
+                           s.service_name, s.price
+                    FROM appointments a
+                    JOIN clients c ON a.id_client = c.id_client
+                    JOIN masters m ON a.id_master = m.id_master
+                    JOIN services s ON a.id_service = s.id_service
+                    WHERE a.status = %s
+                    ORDER BY a.appointment_date DESC, a.appointment_time DESC
+                """, (status_filter,))
+            else:
+                cursor.execute("""
+                    SELECT a.*, c.fio, c.phone, m.fio as master_name, m.specialization,
+                           s.service_name, s.price
+                    FROM appointments a
+                    JOIN clients c ON a.id_client = c.id_client
+                    JOIN masters m ON a.id_master = m.id_master
+                    JOIN services s ON a.id_service = s.id_service
+                    ORDER BY a.appointment_date DESC, a.appointment_time DESC
+                """)
+
+            appointments = cursor.fetchall()
+            cursor.close()
+
+            self.appointments_table.setRowCount(len(appointments))
+
+            status_translation = {
+                'planned': 'Запланирована',
+                'confirmed': 'Подтверждена',
+                'completed': 'Выполнена',
+                'canceled': 'Отменена'
+            }
+
+            for row, appointment in enumerate(appointments):
+                self.appointments_table.setItem(row, 0, QTableWidgetItem(str(appointment['id_appointment'])))
+                self.appointments_table.setItem(row, 1, QTableWidgetItem(appointment['fio']))
+                self.appointments_table.setItem(row, 2, QTableWidgetItem(f"{appointment['master_name']} ({appointment['specialization']})"))
+                self.appointments_table.setItem(row, 3, QTableWidgetItem(appointment['service_name']))
+
+                status_text = status_translation.get(appointment['status'], appointment['status'])
+                status_item = QTableWidgetItem(status_text)
+                if appointment['status'] == 'planned':
+                    status_item.setForeground(QColor('orange'))
+                elif appointment['status'] == 'completed':
+                    status_item.setForeground(QColor('green'))
+                elif appointment['status'] == 'canceled':
+                    status_item.setForeground(QColor('red'))
+                self.appointments_table.setItem(row, 4, status_item)
+
+                datetime_str = f"{appointment['appointment_date']} {appointment['appointment_time']}"
+                self.appointments_table.setItem(row, 5, QTableWidgetItem(datetime_str))
+
+                price = appointment['total_price'] or appointment['price']
+                price_item = QTableWidgetItem(f"{price} руб." if price else "Не указана")
+                self.appointments_table.setItem(row, 6, price_item)
+
+                actions_widget = QWidget()
+                actions_layout = QHBoxLayout(actions_widget)
+                actions_layout.setContentsMargins(0, 0, 0, 0)
+
+                btn_style = "padding: 5px;"
+
+                if appointment['status'] == 'planned':
+                    confirm_btn = QPushButton('Подтвердить')
+                    confirm_btn.setStyleSheet(btn_style)
+                    confirm_btn.clicked.connect(
+                        lambda checked, aid=appointment['id_appointment']: self.update_appointment_status(aid, 'confirmed'))
+
+                    cancel_btn = QPushButton('Отменить')
+                    cancel_btn.setStyleSheet(btn_style)
+                    cancel_btn.clicked.connect(
+                        lambda checked, aid=appointment['id_appointment']: self.update_appointment_status(aid, 'canceled'))
+
+                    actions_layout.addWidget(confirm_btn)
+                    actions_layout.addWidget(cancel_btn)
+
+                elif appointment['status'] == 'confirmed':
+                    complete_btn = QPushButton('Выполнено')
+                    complete_btn.setStyleSheet(btn_style)
+                    complete_btn.clicked.connect(
+                        lambda checked, aid=appointment['id_appointment']: self.update_appointment_status(aid, 'completed'))
+                    actions_layout.addWidget(complete_btn)
+
+                self.appointments_table.setCellWidget(row, 7, actions_widget)
+
+            self.appointments_table.resizeColumnsToContents()
+
+        except Error as e:
+            QMessageBox.critical(self.admin_window, "Ошибка", f"Ошибка загрузки записей: {e}")
+
+    def update_appointment_status(self, appointment_id, status):
+        try:
+            cursor = self.db.cursor()
+            cursor.execute(
+                "UPDATE appointments SET status = %s WHERE id_appointment = %s",
+                (status, appointment_id)
+            )
+
+            self.db.commit()
+            cursor.close()
+
+            status_names = {
+                'confirmed': 'Подтверждена',
+                'canceled': 'Отменена',
+                'completed': 'Выполнена'
+            }
+
+            QMessageBox.information(self.admin_window, "Успех",
+                                    f"Статус записи обновлен на '{status_names.get(status, status)}'")
+            self.load_appointments()
+
+        except Error as e:
+            QMessageBox.critical(self.admin_window, "Ошибка", f"Ошибка обновления статуса: {e}")
+
+    def show_stats(self):
+        try:
+            cursor = self.db.cursor(dictionary=True)
+
+            cursor.execute("SELECT COUNT(*) as total FROM appointments")
+            total = cursor.fetchone()['total']
+
+            cursor.execute("SELECT COUNT(*) as planned FROM appointments WHERE status = 'planned'")
+            planned = cursor.fetchone()['planned']
+
+            cursor.execute("SELECT COUNT(*) as completed FROM appointments WHERE status = 'completed'")
+            completed = cursor.fetchone()['completed']
+
+            cursor.execute("SELECT COUNT(*) as canceled FROM appointments WHERE status = 'canceled'")
+            canceled = cursor.fetchone()['canceled']
+
+            cursor.execute("""
+                SELECT 
+                    SUM(total_price) as total_revenue,
+                    AVG(total_price) as avg_price,
+                    COUNT(*) as count_appointments
+                FROM appointments
+                WHERE status IN ('confirmed', 'completed')
+            """)
+            result = cursor.fetchone()
+
+            if result and result['count_appointments'] > 0:
+                avg_price = result['avg_price'] if result['avg_price'] else 0
+                total_revenue = result['total_revenue'] if result['total_revenue'] else 0
+            else:
+                avg_price = 0
+                total_revenue = 0
+
+            cursor.close()
+
+            stats_text = f"""
+            Статистика салона красоты:
+
+            Всего записей: {total}
+            Запланировано: {planned}
+            Выполнено: {completed}
+            Отменено: {canceled}
+
+            Общая выручка: {total_revenue:.2f} руб.
+            Средняя стоимость заказа: {avg_price:.2f} руб.
+            """
+
+            QMessageBox.information(self.admin_window, "Статистика", stats_text)
+
+        except Error as e:
+            QMessageBox.critical(self.admin_window, "Ошибка", f"Ошибка получения статистики: {e}")
+
+
+if __name__ == '__main__':
+    BeautySalonApp()

@@ -1,0 +1,86 @@
+CREATE DATABASE IF NOT EXISTS beauty_salon;
+USE beauty_salon;
+
+CREATE TABLE users (
+    id_user INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('admin', 'guest') DEFAULT 'guest',
+    fio VARCHAR(255),
+    phone VARCHAR(20),
+    email VARCHAR(100)
+);
+
+CREATE TABLE clients (
+    id_client INT PRIMARY KEY AUTO_INCREMENT,
+    fio VARCHAR(255) NOT NULL,
+    birth_date DATE,
+    phone VARCHAR(20) NOT NULL,
+    email VARCHAR(100),
+    registration_date DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE masters (
+    id_master INT PRIMARY KEY AUTO_INCREMENT,
+    fio VARCHAR(255) NOT NULL,
+    specialization VARCHAR(100) NOT NULL,
+    phone VARCHAR(20),
+    email VARCHAR(100),
+    hire_date DATE
+);
+
+CREATE TABLE services (
+    id_service INT PRIMARY KEY AUTO_INCREMENT,
+    service_name VARCHAR(255) NOT NULL,
+    description TEXT,
+    price DECIMAL(10,2) NOT NULL,
+    duration_minutes INT DEFAULT 60,
+    category VARCHAR(100)
+);
+
+CREATE TABLE appointments (
+    id_appointment INT PRIMARY KEY AUTO_INCREMENT,
+    id_client INT NOT NULL,
+    id_master INT NOT NULL,
+    id_service INT NOT NULL,
+    appointment_date DATE NOT NULL,
+    appointment_time TIME NOT NULL,
+    status ENUM('planned', 'confirmed', 'completed', 'canceled') DEFAULT 'planned',
+    total_price DECIMAL(10,2),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_client) REFERENCES clients(id_client),
+    FOREIGN KEY (id_master) REFERENCES masters(id_master),
+    FOREIGN KEY (id_service) REFERENCES services(id_service)
+);
+
+CREATE TABLE payments (
+    id_payment INT PRIMARY KEY AUTO_INCREMENT,
+    id_appointment INT NOT NULL,
+    payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+    amount DECIMAL(10,2) NOT NULL,
+    payment_method ENUM('Карта', 'Наличные', 'Сертификат', 'Бонусы') DEFAULT 'Наличные',
+    payment_status ENUM('Оплачен', 'Ожидает') DEFAULT 'Ожидает',
+    FOREIGN KEY (id_appointment) REFERENCES appointments(id_appointment) ON DELETE CASCADE
+);
+
+INSERT INTO users (username, password_hash, role, fio) VALUES
+('admin', SHA2('admin123', 256), 'admin', 'Администратор Салона'),
+('guest', SHA2('guest123', 256), 'guest', 'Гость Клиент');
+
+INSERT INTO clients (fio, birth_date, phone, email) VALUES
+('Иванова Анна Сергеевна', '1990-05-15', '+7(495)123-45-67', 'ivanova@mail.ru'),
+('Петров Дмитрий Игоревич', '1985-08-22', '+7(495)234-56-78', 'petrov@gmail.com');
+
+INSERT INTO masters (fio, specialization, phone, email, hire_date) VALUES
+('Волкова Марина Александровна', 'Маникюр', '+7(495)111-11-11', 'volkova@salon.ru', '2022-01-15'),
+('Орлов Сергей Петрович', 'Барбер', '+7(495)222-22-22', 'orlov@salon.ru', '2021-03-10'),
+('Лебедева Татьяна Ивановна', 'Косметолог', '+7(495)333-33-33', 'lebedeva@salon.ru', '2022-06-20');
+
+INSERT INTO services (service_name, description, price, duration_minutes, category) VALUES
+('Маникюр комбинированный', 'Обрезной маникюр с покрытием гель-лаком', 2500.00, 90, 'Маникюр'),
+('Педикюр аппаратный', 'Обработка стоп и ногтей аппаратом', 3000.00, 120, 'Маникюр'),
+('Мужская стрижка', 'Стрижка машинкой и ножницами', 1500.00, 60, 'Парикмахерские услуги'),
+('Окрашивание волос', 'Полное окрашивание в один тон', 4000.00, 120, 'Парикмахерские услуги'),
+('Чистка лица', 'Аппаратная чистка лица', 3500.00, 90, 'Косметология'),
+('Общий массаж', 'Классический массаж всего тела', 3500.00, 60, 'Массаж');
